@@ -36,8 +36,8 @@ export default async function SubscribePage() {
           Invest in Independent, High-Caliber Journalism
         </h1>
         <p className="subscribe-masthead__lead">
-          When facts are verified with rigorous integrity, societies thrive. Become a subscriber to unlock
-          unrestricted global reporting, continuous market indices, audio investigations, and the morning Executive Briefing.
+          When facts are verified with rigorous integrity, societies thrive. Explore planned reader
+          membership options supporting global reporting, daily briefings, and independent journalism.
         </p>
       </header>
 
@@ -144,11 +144,11 @@ export default async function SubscribePage() {
           </div>
 
           <div className="faq-card">
-            <h3 className="faq-card__q">How does the Sandbox / Demonstration Mode function?</h3>
+            <h3 className="faq-card__q">Is payment processing active right now?</h3>
             <p className="faq-card__a">
-              In this environment, payment processing via Stripe or LemonSqueezy is staged in sandbox demonstration
-              mode. Selecting a plan simulates the subscription state without charging real payment instruments, allowing
-              complete end-to-end evaluation.
+              No. External payment processing is not connected in this environment. Selecting a tier displays
+              a local preview message without collecting payment details or creating a charge. Live billing
+              requires merchant provider integration and webhook verification.
             </p>
           </div>
 

@@ -1,9 +1,11 @@
 "use client";
+
 import Link from "next/link";
 import { useEffect, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@/components/ui/Icon";
-import { PRIMARY_NAV } from "@/config/navigation";
+import { PRIMARY_NAV, DISCOVERY_LINKS } from "@/config/navigation";
+import { useTheme } from "@/components/motion/ThemeProvider";
 import type { SessionUser } from "@/types/news";
 
 interface Props {
@@ -12,22 +14,25 @@ interface Props {
   brand?: string;
   user: SessionUser | null;
   pathname: string;
+  year?: number;
 }
 
 function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function MobileDrawer({ isOpen, onClose, brand = "E News", user, pathname }: Props) {
+export function MobileDrawer({ isOpen, onClose, brand = "E News", user, pathname, year }: Props) {
+  const { theme, toggleTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const panelRef = useRef<HTMLElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  // Lock body scroll and handle Escape key
+  // Lock body scroll, trap keyboard focus inside dialog, and handle Escape
   useEffect(() => {
     if (!isOpen) return;
     const originalOverflow = document.body.style.overflow;
@@ -37,14 +42,32 @@ export function MobileDrawer({ isOpen, onClose, brand = "E News", user, pathname
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        e.preventDefault();
         onClose();
+        return;
+      }
+      if (e.key === "Tab" && panelRef.current) {
+        const focusable = panelRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0]!;
+        const last = focusable[focusable.length - 1]!;
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
+
     document.addEventListener("keydown", onKeyDown);
-    // Autofocus close button when drawer opens for a11y
-    setTimeout(() => closeBtnRef.current?.focus(), 50);
+    const focusTimer = window.setTimeout(() => closeBtnRef.current?.focus(), 30);
 
     return () => {
+      window.clearTimeout(focusTimer);
       document.body.style.overflow = originalOverflow;
       document.body.style.touchAction = originalTouchAction;
       document.removeEventListener("keydown", onKeyDown);
@@ -55,24 +78,20 @@ export function MobileDrawer({ isOpen, onClose, brand = "E News", user, pathname
 
   const content = (
     <div
+      id="mobile-nav"
       className="mobile-drawer-portal"
       role="dialog"
       aria-modal="true"
       aria-label="Site navigation"
     >
-      {/* Dimmed backdrop overlay */}
-      <div
-        className="mobile-drawer__backdrop"
-        onClick={onClose}
-        aria-hidden="true"
-      />
+      <div className="mobile-drawer__backdrop" onClick={onClose} aria-hidden="true" />
 
-      {/* Off-canvas slidebar drawer panel */}
-      <aside className="mobile-drawer__panel">
-        {/* Drawer Header */}
+      <aside ref={panelRef} className="mobile-drawer__panel">
         <div className="mobile-drawer__header">
           <Link href="/" className="brand" onClick={onClose}>
-            <span className="brand__mark" aria-hidden="true"><span>E</span></span>
+            <span className="brand__mark" aria-hidden="true">
+              <span>E</span>
+            </span>
             <span className="brand__titles">
               <span className="brand__name">NEWS</span>
               <span className="brand__tagline">GLOBAL EDITION</span>
@@ -89,29 +108,33 @@ export function MobileDrawer({ isOpen, onClose, brand = "E News", user, pathname
           </button>
         </div>
 
-        {/* Quick Search Input */}
         <div className="mobile-drawer__search">
           <form
             action="/search"
             method="get"
+            role="search"
             onSubmit={(e) => {
               if (!searchQuery.trim()) e.preventDefault();
               else onClose();
             }}
           >
+            <label htmlFor="drawer-search-input" className="visually-hidden">
+              Search stories
+            </label>
             <Icon name="search" size={16} className="drawer-search__icon" />
             <input
+              id="drawer-search-input"
               type="search"
               name="q"
-              placeholder="Search global dispatches..."
+              placeholder="Search dispatches…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               autoComplete="off"
+              minLength={2}
             />
           </form>
         </div>
 
-        {/* Primary Editorial Desks */}
         <div className="mobile-drawer__section">
           <span className="mobile-drawer__label">EDITORIAL DESKS</span>
           <nav aria-label="Mobile Desks" className="mobile-drawer__nav">
@@ -128,7 +151,7 @@ export function MobileDrawer({ isOpen, onClose, brand = "E News", user, pathname
                     >
                       <span className="drawer-link__text">{item.label}</span>
                       {active ? (
-                        <span className="drawer-link__active-badge" aria-label="Current desk">CURRENT</span>
+                        <span className="drawer-link__active-badge">CURRENT</span>
                       ) : (
                         <Icon name="chevronRight" size={16} className="drawer-link__arrow" />
                       )}
@@ -140,30 +163,50 @@ export function MobileDrawer({ isOpen, onClose, brand = "E News", user, pathname
           </nav>
         </div>
 
-        {/* Reader Services & Shortcuts */}
+        <div className="mobile-drawer__section">
+          <span className="mobile-drawer__label">DISCOVERY</span>
+          <ul className="mobile-drawer__compact-links">
+            {DISCOVERY_LINKS.slice(0, 4).map((l) => (
+              <li key={l.href}>
+                <Link href={l.href} onClick={onClose}>
+                  {l.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+
         <div className="mobile-drawer__section">
           <span className="mobile-drawer__label">READER SERVICES</span>
           <div className="mobile-drawer__quick-grid">
             <Link href="/bookmarks" className="mobile-drawer__quick-card" onClick={onClose}>
-              <Icon name="bookmark" size={18} />
-              <span>Saved Stories</span>
+              <Icon name="bookmark" size={17} />
+              <span>Saved</span>
             </Link>
             <Link href="/reading-history" className="mobile-drawer__quick-card" onClick={onClose}>
-              <Icon name="clock" size={18} />
-              <span>Reading History</span>
+              <Icon name="clock" size={17} />
+              <span>History</span>
             </Link>
             <Link href="/preferences" className="mobile-drawer__quick-card" onClick={onClose}>
-              <Icon name="sparkles" size={18} />
+              <Icon name="settings" size={17} />
               <span>Preferences</span>
             </Link>
-            <Link href="/newsletter" className="mobile-drawer__quick-card" onClick={onClose}>
-              <Icon name="mail" size={18} />
-              <span>Executive Briefing</span>
+            <Link href="/notifications" className="mobile-drawer__quick-card" onClick={onClose}>
+              <Icon name="bell" size={17} />
+              <span>Alerts</span>
             </Link>
           </div>
+          <button
+            type="button"
+            className="mobile-drawer__theme-btn"
+            onClick={toggleTheme}
+            aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+          >
+            <Icon name={theme === "dark" ? "sun" : "moon"} size={16} />
+            <span>{theme === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme"}</span>
+          </button>
         </div>
 
-        {/* User Account / Membership CTA */}
         <div className="mobile-drawer__section mobile-drawer__account">
           {user ? (
             <div className="drawer-user-card">
@@ -178,7 +221,7 @@ export function MobileDrawer({ isOpen, onClose, brand = "E News", user, pathname
               </div>
               <div className="drawer-user-card__actions">
                 <Link href="/profile" className="btn btn--secondary btn--sm btn--full" onClick={onClose}>
-                  My Account &amp; Subscription
+                  Account &amp; Security
                 </Link>
                 {user.roles.some((r) => r === "AUTHOR" || r === "EDITOR" || r === "ADMIN") ? (
                   <Link href="/author/dashboard" className="btn btn--ghost btn--sm btn--full" onClick={onClose}>
@@ -187,17 +230,17 @@ export function MobileDrawer({ isOpen, onClose, brand = "E News", user, pathname
                 ) : null}
                 {user.roles.some((r) => r === "EDITOR" || r === "ADMIN") ? (
                   <Link href="/admin/articles?scope=review" className="btn btn--ghost btn--sm btn--full" onClick={onClose}>
-                    Editorial Review Queue
+                    Review Queue
                   </Link>
                 ) : null}
                 {user.roles.includes("ADMIN") ? (
                   <Link href="/admin" className="btn btn--ghost btn--sm btn--full" onClick={onClose}>
-                    Newsroom Console &amp; Admin
+                    Newsroom Console
                   </Link>
                 ) : null}
                 <form action="/api/v1/auth/logout" method="post">
                   <button type="submit" className="drawer-logout-btn">
-                    Sign Out
+                    Sign out
                   </button>
                 </form>
               </div>
@@ -205,13 +248,12 @@ export function MobileDrawer({ isOpen, onClose, brand = "E News", user, pathname
           ) : (
             <div className="drawer-cta-card">
               <div className="drawer-cta-card__head">
-                <span className="gold-crest" aria-hidden="true">✦</span>
-                <strong>The Executive Briefing</strong>
+                <strong>The Independent Journal</strong>
               </div>
-              <p>Independent global reporting and intelligence delivered daily at market open.</p>
+              <p>Sign in to save articles, sync reading history, and manage briefing preferences.</p>
               <div className="drawer-cta-card__buttons">
                 <Link href="/subscribe" className="btn btn--gold btn--full" onClick={onClose}>
-                  Subscribe &amp; Membership
+                  View Subscriptions
                 </Link>
                 <Link href="/login" className="btn btn--ghost btn--full drawer-signin-btn" onClick={onClose}>
                   Subscriber Sign In
@@ -221,23 +263,21 @@ export function MobileDrawer({ isOpen, onClose, brand = "E News", user, pathname
           )}
         </div>
 
-        {/* Footer: Edition & Legal */}
         <div className="mobile-drawer__footer">
           <div className="drawer-footer__edition">
-            <span className="live-dot" aria-hidden="true" />
             <span>GLOBAL ENGLISH EDITION</span>
           </div>
           <div className="drawer-footer__links">
             <Link href="/about" onClick={onClose}>About</Link>
-            <span className="drawer-footer__sep">•</span>
+            <span className="drawer-footer__sep" aria-hidden="true">·</span>
             <Link href="/contact" onClick={onClose}>Contact</Link>
-            <span className="drawer-footer__sep">•</span>
-            <Link href="/privacy" onClick={onClose}>Privacy</Link>
-            <span className="drawer-footer__sep">•</span>
+            <span className="drawer-footer__sep" aria-hidden="true">·</span>
+            <Link href="/privacy-policy" onClick={onClose}>Privacy</Link>
+            <span className="drawer-footer__sep" aria-hidden="true">·</span>
             <Link href="/terms" onClick={onClose}>Terms</Link>
           </div>
           <p className="drawer-footer__copy">
-            &copy; {new Date().getFullYear()} {brand}. All rights reserved.
+            &copy; {year ?? new Date().getUTCFullYear()} {brand}. All rights reserved.
           </p>
         </div>
       </aside>

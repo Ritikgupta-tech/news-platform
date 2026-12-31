@@ -1,11 +1,15 @@
+import Link from "next/link";
 import { ButtonLink } from "@/components/ui/Button";
-import { SectionHeading } from "@/components/ui/SectionHeading";
 import { StateMessage } from "@/components/ui/StateMessage";
-import { HeroCarousel } from "@/components/news/HeroCarousel";
-import { FeaturedStories } from "@/components/news/FeaturedStories";
-import { RankedList } from "@/components/news/RankedList";
+import { BreakingTicker } from "@/components/news/BreakingTicker";
+import { CinematicHero } from "@/components/news/CinematicHero";
+import { BentoGrid } from "@/components/news/BentoGrid";
+import { WebStoriesCarousel } from "@/components/news/WebStoriesCarousel";
+import { InvestigativeScrollytelling } from "@/components/news/InvestigativeScrollytelling";
 import { CategoryShortcuts } from "@/components/news/CategoryShortcuts";
 import { InteractiveFeed } from "@/components/news/InteractiveFeed";
+import { DispatchTimeline } from "@/components/news/DispatchTimeline";
+import { FloatingMiniPlayer } from "@/components/news/FloatingMiniPlayer";
 import { NewsletterCard } from "@/components/news/NewsletterCard";
 import { PromoBanner } from "@/components/news/PromoBanner";
 import { CATEGORY_SHORTCUTS } from "@/config/navigation";
@@ -19,17 +23,45 @@ export default async function Home() {
   const c = getContent();
   const [hero, featured, viewed, trending, latest, promo] = await Promise.all([
     settle("hero", c.listHero(5), []),
-    settle("featured", c.listFeatured(3), []),
+    settle("featured", c.listFeatured(4), []),
     settle("mostViewed", c.listMostViewed(5), []),
     settle("trending", c.listTrending(5), []),
     settle("latest", c.listLatest({ page: 1, pageSize: 12 }), null),
     settle("promo", c.getPromo(), null),
   ]);
-  const allFailed = [hero, featured, viewed, trending, latest].every((r) => r.failed);
-  const nothingPublished = !allFailed && hero.data.length === 0 && (latest.data?.items.length ?? 0) === 0;
 
-  if (allFailed) return <StateMessage as="h1" kind="error" title="We couldn’t load the news right now">Please refresh in a moment.</StateMessage>;
-  if (nothingPublished) return <StateMessage as="h1" kind="empty" title="No stories published yet">Check back soon for the latest reporting.</StateMessage>;
+  const allFailed = [hero, featured, viewed, trending, latest].every((r) => r.failed);
+  const latestItems = latest.data?.items ?? [];
+  const nothingPublished = !allFailed && hero.data.length === 0 && latestItems.length === 0;
+
+  if (allFailed) {
+    return (
+      <StateMessage as="h1" kind="error" title="We couldn’t load the news right now">
+        Please refresh in a moment.
+      </StateMessage>
+    );
+  }
+  if (nothingPublished) {
+    return (
+      <StateMessage as="h1" kind="empty" title="No stories published yet">
+        Check back soon for the latest reporting.
+      </StateMessage>
+    );
+  }
+
+  // Prefer genuine breaking items; otherwise show latest dispatches clearly labeled "DISPATCH"
+  const breakingOnly = [...hero.data, ...latestItems].filter(
+    (a, idx, arr) => a.isBreaking && arr.findIndex((x) => x.id === a.id) === idx
+  );
+  const tickerItems = breakingOnly.length > 0 ? breakingOnly : latestItems.slice(0, 6);
+
+  // Deduplicated pool for Bento, Web Stories, and Scrollytelling
+  const uniquePool = [...featured.data, ...latestItems].filter(
+    (a, idx, arr) => arr.findIndex((x) => x.id === a.id) === idx
+  );
+  const heroLead = hero.data[0] ?? uniquePool[0];
+  const rankedForBento = trending.data.length > 0 ? trending.data : viewed.data;
+  const ambientVideoUrl = process.env.NEXT_PUBLIC_HERO_VIDEO_URL?.trim() || undefined;
 
   return (
     <>
@@ -37,49 +69,49 @@ export default async function Home() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(newsOrganizationJsonLd(base)) }} />
       {hero.data.length === 0 ? <h1 className="visually-hidden">E News: Lead Editorial Stories</h1> : null}
 
-      {/* Hero Showcase & Curated Dispatch Grid */}
-      <div className="home-hero-grid">
-        <div className="home-hero-col">
-          {hero.data.length ? <HeroCarousel articles={hero.data} autoPlayMs={6500} /> : null}
-        </div>
-        <aside className="home-sidebar-col" aria-label="Curator's selection and most read">
-          {featured.data.length ? (
-            <section className="panel panel--editorial">
-              <SectionHeading title="Editor's Selection" href="/news" />
-              <FeaturedStories items={featured.data} />
-            </section>
-          ) : null}
-          {viewed.data.length ? (
-            <section className="panel panel--editorial">
-              <SectionHeading title="The Most Read" href="/most-read" />
-              <RankedList items={viewed.data} label="Most read dispatches" />
-            </section>
-          ) : null}
-        </aside>
-      </div>
+      {/* Full-Bleed Breaking / Dispatch Ticker */}
+      <BreakingTicker items={tickerItems} />
 
-      {/* Curated Desks & Categories */}
+      {/* Signature Experience 1: Full-Screen Cinematic Hero */}
+      {hero.data.length > 0 ? (
+        <CinematicHero articles={hero.data} ambientVideoUrl={ambientVideoUrl} autoPlayMs={8000} />
+      ) : null}
+
+      {/* Signature Experience 2: Asymmetric Editorial Bento Grid */}
+      <BentoGrid articles={uniquePool} ranked={rankedForBento} />
+
+      {/* Vertical Web Stories Carousel + Full-Screen Viewer */}
+      <WebStoriesCarousel articles={latestItems} />
+
+      {/* Signature Experience 3: GSAP + ScrollTrigger Investigative Scrollytelling */}
+      <InvestigativeScrollytelling articles={uniquePool} />
+
+      {/* Neo-Brutalist Editorial Desks Directory */}
       <section aria-labelledby="editorial-desks" className="desks-section">
         <h2 id="editorial-desks" className="visually-hidden">Editorial Desks</h2>
         <CategoryShortcuts items={CATEGORY_SHORTCUTS} />
       </section>
 
-      {/* Primary Editorial Feed & Trending Velocity */}
+      {/* Primary Global Dispatches Feed + Dispatch Timeline + Audio Briefing */}
       <div className="home-content-grid">
         <section aria-labelledby="latest-dispatches" className="latest-feed-section">
-          <div className="section-heading section-heading--luxury">
+          <div className="neo-section-head">
             <div>
-              <span className="eyebrow-tag">LIVE FEED</span>
+              <span className="neo-eyebrow">04 / Newsroom Feed</span>
               <h2 id="latest-dispatches">Global Dispatches</h2>
             </div>
-            <span className="section-rule" aria-hidden="true" />
+            <Link href="/news" className="neo-section-link">
+              View archive →
+            </Link>
           </div>
 
           {latest.failed ? (
-            <StateMessage kind="error" title="Latest news is unavailable">Please try again shortly.</StateMessage>
+            <StateMessage kind="error" title="Latest news is unavailable">
+              Please try again shortly.
+            </StateMessage>
           ) : (
             <>
-              <InteractiveFeed initialArticles={latest.data?.items ?? []} />
+              <InteractiveFeed initialArticles={latestItems} />
               {latest.data?.meta.hasNext ? (
                 <div className="feed-actions">
                   <ButtonLink href="/news?page=2" variant="secondary" className="btn--luxury-loadmore">
@@ -91,27 +123,16 @@ export default async function Home() {
           )}
         </section>
 
-        <aside className="trending-sidebar" aria-labelledby="trending-index">
-          <section className="panel panel--sticky" aria-labelledby="trending-index">
-            <div className="section-heading section-heading--compact">
-              <div className="section-heading__with-badge">
-                <span className="live-dot" aria-hidden="true" />
-                <h2 id="trending-index">Velocity Index</h2>
-              </div>
-            </div>
-            {trending.data.length ? (
-              <RankedList items={trending.data} label="Trending dispatches" showThumb={false} />
-            ) : (
-              <p className="muted">Trending stories will appear here once readers start engaging.</p>
-            )}
-          </section>
+        <aside className="trending-sidebar neo-sidebar" aria-label="Dispatch timeline and audio briefing">
+          {heroLead ? <FloatingMiniPlayer article={heroLead} /> : null}
+          <DispatchTimeline items={latestItems} />
         </aside>
       </div>
 
-      {/* Executive Briefing Newsletter */}
+      {/* Newsletter Briefing Conversion Sheet */}
       <NewsletterCard />
 
-      {/* Editorial Promo Banner if active */}
+      {/* Optional CMS Promotional Banner */}
       {promo.data ? <PromoBanner promo={promo.data} /> : null}
     </>
   );

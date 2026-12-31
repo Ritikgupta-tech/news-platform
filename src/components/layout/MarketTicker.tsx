@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
+import Link from "next/link";
 import type { MarketDataResponse } from "@/server/market/market-service";
 
 interface Props {
@@ -9,6 +10,7 @@ interface Props {
 
 export function MarketTicker({ initialData }: Props) {
   const [data, setData] = useState<MarketDataResponse | null>(initialData ?? null);
+  const [paused, setPaused] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
   const infoRef = useRef<HTMLDivElement>(null);
 
@@ -18,11 +20,11 @@ export function MarketTicker({ initialData }: Props) {
       try {
         const res = await fetch("/api/v1/market-indices");
         if (res.ok) {
-          const json = await res.json();
+          const json = (await res.json()) as MarketDataResponse;
           if (mounted) setData(json);
         }
-      } catch (e) {
-        // Fall back gracefully to existing or default state
+      } catch {
+        // Keep current honest state
       }
     }
 
@@ -30,89 +32,113 @@ export function MarketTicker({ initialData }: Props) {
       fetchIndices();
     }
 
-    // Refresh every 60 seconds
-    const interval = setInterval(fetchIndices, 60_000);
+    // Only poll periodically when a real feed is configured
+    if (initialData && !initialData.configured) return;
+    const interval = window.setInterval(fetchIndices, 60_000);
     return () => {
       mounted = false;
-      clearInterval(interval);
+      window.clearInterval(interval);
     };
   }, [initialData]);
 
-  // Click outside listener for the attribution tooltip
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (infoRef.current && !infoRef.current.contains(event.target as Node)) {
-        setShowInfo(false);
-      }
-    }
-    if (showInfo) {
-      document.addEventListener("mousedown", handleClickOutside);
-    }
+    if (!showInfo) return;
+    const onOutside = (e: MouseEvent) => {
+      if (infoRef.current && !infoRef.current.contains(e.target as Node)) setShowInfo(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowInfo(false);
+    };
+    document.addEventListener("mousedown", onOutside);
+    document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("mousedown", onOutside);
+      document.removeEventListener("keydown", onKey);
     };
   }, [showInfo]);
 
-  if (!data || !data.indices?.length) {
+  // Honest unconfigured / unavailable state — NEVER display fabricated prices
+  if (!data || !data.configured || data.indices.length === 0) {
     return (
-      <div className="top-ticker-bar__marquee" aria-label="Market Data Status">
-        <span className="marquee-item marquee-item--muted">
-          <em>Market indices loading...</em>
-        </span>
+      <div className="top-ticker-bar__editorial-links" aria-label="Edition quick links">
+        <Link href="/news">Latest</Link>
+        <span className="marquee-sep" aria-hidden="true">/</span>
+        <Link href="/trending">Trending</Link>
+        <span className="marquee-sep" aria-hidden="true">/</span>
+        <Link href="/most-read">Most Read</Link>
+        <span className="marquee-sep" aria-hidden="true">/</span>
+        <Link href="/newsletter">Briefing</Link>
       </div>
     );
   }
 
   return (
-    <div className="top-ticker-bar__marquee" aria-label="Global Market Indices">
-      <div className="marquee-track" role="region" aria-live="polite">
-        {data.indices.map((item, index) => (
-          <span key={item.id} className="marquee-group">
-            <span className="marquee-item">
-              <strong>{item.symbol}</strong>
-              <span className={item.direction === "up" ? "delta--up" : "delta--down"}>
-                {item.direction === "up" ? "▲" : "▼"} {item.price}{" "}
-                <small>({item.changePercent})</small>
+    <div className="top-ticker-bar__market-wrap">
+      <div
+        className={`top-ticker-bar__marquee ${paused ? "is-paused" : ""}`}
+        aria-label="Global market indices"
+      >
+        <div className="marquee-track">
+          {data.indices.map((item, index) => {
+            const dirLabel = item.direction === "up" ? "up" : item.direction === "down" ? "down" : "unchanged";
+            const dirGlyph = item.direction === "up" ? "▲" : item.direction === "down" ? "▼" : "—";
+            return (
+              <span key={item.id} className="marquee-group">
+                <span className="marquee-item">
+                  <strong className="marquee-symbol">{item.symbol}</strong>
+                  <span className="marquee-price">{item.price}</span>
+                  <span className={`marquee-delta delta--${item.direction}`}>
+                    <span aria-hidden="true">{dirGlyph}</span>
+                    <span className="visually-hidden">{dirLabel}</span> {item.changePercent}
+                  </span>
+                </span>
+                {index < data.indices.length - 1 ? (
+                  <span className="marquee-sep" aria-hidden="true">·</span>
+                ) : null}
               </span>
-            </span>
-            {index < data.indices.length - 1 ? (
-              <span className="marquee-sep" aria-hidden="true">•</span>
-            ) : null}
-          </span>
-        ))}
-
-        {/* Source Attribution & Timestamp Badge */}
-        <span className="marquee-sep" aria-hidden="true">|</span>
-        <div className="marquee-attribution-wrap" ref={infoRef}>
-          <button
-            type="button"
-            className="marquee-attribution-btn"
-            onClick={() => setShowInfo((prev) => !prev)}
-            aria-label="Market data source and delay information"
-            aria-expanded={showInfo}
-            title="Click to view market data source and update time"
-          >
-            <span className="live-dot live-dot--amber" aria-hidden="true" />
-            <span className="attribution-label">Delayed 15m · Refinitiv</span>
-            <span className="attribution-info-icon" aria-hidden="true">ⓘ</span>
-          </button>
-
-          {showInfo ? (
-            <div className="marquee-attribution-popover" role="tooltip">
-              <div className="popover-title">Market Feed Transparency</div>
-              <p className="popover-line">
-                <strong>Source:</strong> {data.source}
-              </p>
-              <p className="popover-line">
-                <strong>Last Updated:</strong> {data.formattedTime}
-              </p>
-              <p className="popover-line">
-                <strong>Session:</strong> {data.marketStatus}
-              </p>
-              <div className="popover-disclaimer">{data.disclaimer}</div>
-            </div>
-          ) : null}
+            );
+          })}
         </div>
+      </div>
+
+      <button
+        type="button"
+        className="ticker-control-btn"
+        onClick={() => setPaused((p) => !p)}
+        aria-label={paused ? "Resume market ticker" : "Pause market ticker"}
+        aria-pressed={paused}
+      >
+        {paused ? "Play" : "Pause"}
+      </button>
+
+      <div className="marquee-attribution-wrap" ref={infoRef}>
+        <button
+          type="button"
+          className="marquee-attribution-btn"
+          onClick={() => setShowInfo((prev) => !prev)}
+          aria-label="Market data source and timestamp"
+          aria-expanded={showInfo}
+        >
+          <span className="attribution-label">Source</span>
+        </button>
+
+        {showInfo ? (
+          <div className="marquee-attribution-popover" role="dialog" aria-label="Market feed details">
+            <div className="popover-title">Market Data Disclosure</div>
+            <p className="popover-line">
+              <strong>Source:</strong> {data.source}
+            </p>
+            {data.formattedTime ? (
+              <p className="popover-line">
+                <strong>Updated:</strong> {data.formattedTime}
+              </p>
+            ) : null}
+            <p className="popover-line">
+              <strong>Status:</strong> {data.marketStatus}
+            </p>
+            <div className="popover-disclaimer">{data.disclaimer}</div>
+          </div>
+        ) : null}
       </div>
     </div>
   );

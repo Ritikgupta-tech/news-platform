@@ -10,7 +10,7 @@ export function FeaturedStories({ items, now }: { items: ArticleSummary[]; now?:
     <ul className="featured">
       {items.map((a) => (
         <li key={a.id} className="featured__item">
-          <Link href={`/news/${a.slug}`} className="featured__thumb" tabIndex={-1} aria-hidden="true"><ArticleImage image={a.image} ratio="4 / 3" /></Link>
+          <Link href={`/news/${a.slug}`} className="featured__thumb" tabIndex={-1} aria-hidden="true"><ArticleImage image={a.image} ratio="4 / 3" eager /></Link>
           <div className="featured__text">
             <Badge>{a.category.name}</Badge>
             <Link href={`/news/${a.slug}`} className="featured__title">{a.title}</Link>

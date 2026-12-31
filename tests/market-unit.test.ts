@@ -1,40 +1,67 @@
-import { describe, expect, it } from "vitest";
-import { getMarketIndices } from "@/server/market/market-service";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  clearMarketIndicesCache,
+  getMarketIndices,
+  parseMarketFeedPayload,
+} from "@/server/market/market-service";
 
 describe("Market Indices Service (Editorial Compliance)", () => {
-  it("provides consolidated global market indices with explicit source attribution", () => {
-    const data = getMarketIndices();
+  const originalUrl = process.env.MARKET_DATA_API_URL;
 
-    expect(data).toBeDefined();
-    expect(data.source).toContain("Refinitiv");
-    expect(data.disclaimer).toContain("delayed at least 15 minutes");
-    expect(data.updatedAt).toBeTruthy();
-    expect(data.formattedTime).toContain("UTC");
-    expect(data.marketStatus).toContain("Delayed 15m");
+  afterEach(() => {
+    if (originalUrl === undefined) delete process.env.MARKET_DATA_API_URL;
+    else process.env.MARKET_DATA_API_URL = originalUrl;
+    clearMarketIndicesCache();
   });
 
-  it("contains major international benchmark indices with valid direction and percentages", () => {
+  it("never fabricates quotes or attributes Refinitiv when unconfigured", () => {
+    delete process.env.MARKET_DATA_API_URL;
     const data = getMarketIndices();
-    const symbols = data.indices.map((i) => i.symbol);
 
-    expect(symbols).toContain("S&P 500");
-    expect(symbols).toContain("NASDAQ");
-    expect(symbols).toContain("FTSE 100");
-    expect(symbols).toContain("GOLD");
-    expect(symbols).toContain("BRENT CRUDE");
-    expect(symbols).toContain("NIFTY 50");
-
-    for (const index of data.indices) {
-      expect(index.price).toBeTruthy();
-      expect(index.changePercent).toMatch(/^[+-]?\d+(\.\d+)?%$/);
-      expect(["up", "down", "flat"]).toContain(index.direction);
-    }
+    expect(data.status).toBe("unconfigured");
+    expect(data.configured).toBe(false);
+    expect(data.indices).toEqual([]);
+    expect(data.updatedAt).toBeNull();
+    expect(data.source).not.toMatch(/refinitiv/i);
+    expect(data.disclaimer).toMatch(/no simulated prices/i);
   });
 
-  it("caches consecutive requests within the TTL window", () => {
-    const first = getMarketIndices();
-    const second = getMarketIndices();
+  it("parses valid licensed upstream market payloads faithfully", () => {
+    const parsed = parseMarketFeedPayload({
+      source: "Licensed Exchange Feed",
+      delayMinutes: 15,
+      updatedAt: "2026-12-31T16:00:00Z",
+      indices: [
+        {
+          id: "sp500",
+          symbol: "S&P 500",
+          name: "S&P 500 Index",
+          price: "6,000.00",
+          change: "+12.50",
+          changePercent: "+0.21%",
+          direction: "up",
+        },
+        {
+          id: "invalid",
+          symbol: "BAD",
+          // Missing required price/change fields — should be dropped safely
+        },
+      ],
+    });
 
-    expect(second.updatedAt).toBe(first.updatedAt);
+    expect(parsed).not.toBeNull();
+    expect(parsed?.status).toBe("live");
+    expect(parsed?.configured).toBe(true);
+    expect(parsed?.source).toBe("Licensed Exchange Feed");
+    expect(parsed?.formattedTime).toContain("UTC");
+    expect(parsed?.marketStatus).toContain("Delayed 15m");
+    expect(parsed?.indices).toHaveLength(1);
+    expect(parsed?.indices[0]?.symbol).toBe("S&P 500");
+  });
+
+  it("rejects malformed payloads without source attribution or valid rows", () => {
+    expect(parseMarketFeedPayload(null)).toBeNull();
+    expect(parseMarketFeedPayload({ indices: [] })).toBeNull();
+    expect(parseMarketFeedPayload({ source: "", indices: [{ id: "x" }] })).toBeNull();
   });
 });

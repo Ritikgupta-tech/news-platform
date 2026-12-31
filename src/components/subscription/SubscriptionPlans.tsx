@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Icon } from "@/components/ui/Icon";
 import type { SessionUser } from "@/types/news";
 
 interface Props {
@@ -25,77 +24,80 @@ const TIERS: Tier[] = [
   {
     id: "standard",
     name: "Digital Standard",
-    tagline: "Essential independent global reporting and daily market briefs.",
+    tagline: "Essential independent global reporting and daily editorial briefings.",
     monthlyPrice: 12,
     annualPrice: 120,
     features: [
-      "Unlimited digital access on web & mobile",
-      "Daily Morning Executive Briefing newsletter",
-      "Saved stories & reading history synchronization",
-      "Standard comment & discussion participation",
-      "Full access to the 30-day recent dispatch archive",
+      "Full digital access on web and mobile",
+      "Daily Morning Briefing newsletter",
+      "Saved stories and reading history sync",
+      "Reader commentary participation",
+      "Access to recent newsroom archive",
     ],
-    buttonLabel: "Select Digital Standard",
+    buttonLabel: "Preview Digital Standard",
   },
   {
     id: "executive",
     name: "Executive All-Access",
-    tagline: "Uncompromised investigative intelligence, audio journalism, and zero ads.",
+    tagline: "In-depth reporting, focus reading controls, and ad-free presentation.",
     monthlyPrice: 28,
     annualPrice: 280,
     featured: true,
-    badge: "MOST POPULAR · EDITORIAL PICK",
+    badge: "Recommended Tier",
     features: [
-      "Everything included in Digital Standard",
-      "100% Ad-free reading across all editorial desks",
-      "Executive audio edition & spoken investigative pieces",
-      "Full unrestricted access to 10-year digital archives",
-      "Quarterly Economic & Geopolitical Symposium invites",
-      "Priority editorial desk dispatches & market signals",
+      "Everything in Digital Standard",
+      "Ad-free reading across every editorial desk",
+      "Spoken article summary playback",
+      "Planned access to expanded digital archives",
+      "Priority desk newsletters and briefing editions",
+      "Early access to new multimedia formats",
     ],
-    buttonLabel: "Select Executive All-Access",
+    buttonLabel: "Preview Executive All-Access",
   },
   {
     id: "institutional",
     name: "Institutional Newsroom",
-    tagline: "Complete intelligence solution for enterprise teams, research desks, and funds.",
+    tagline: "Team access designed for research desks, universities, and organizations.",
     monthlyPrice: 85,
     annualPrice: 850,
     features: [
-      "Everything in Executive All-Access for up to 10 seats",
-      "Real-time API dispatch webhook feed",
-      "Corporate reprint & syndication redistribution rights",
-      "Dedicated editorial liaison & research concierge",
-      "Consolidated monthly invoicing & billing management",
-      "Custom IP-range or domain authentication support",
+      "Planned team licensing for up to 10 seats",
+      "Corporate reprint and syndication inquiries",
+      "Dedicated editorial liaison contact",
+      "Consolidated invoicing (upon billing activation)",
+      "Custom organization access options",
+      "Priority technical support channel",
     ],
-    buttonLabel: "Select Institutional Newsroom",
+    buttonLabel: "Preview Institutional Tier",
   },
 ];
+
+// Dynamically calculate accurate savings percentage from actual pricing (120 vs 144 = 17%)
+const ANNUAL_SAVINGS_PCT = Math.round(
+  ((TIERS[0]!.monthlyPrice * 12 - TIERS[0]!.annualPrice) / (TIERS[0]!.monthlyPrice * 12)) * 100
+);
 
 export function SubscriptionPlans({ user }: Props) {
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("annual");
   const [selectedTier, setSelectedTier] = useState<string | null>(null);
-  const [demoSuccess, setDemoSuccess] = useState<string | null>(null);
+  const [demoNotice, setDemoNotice] = useState<string | null>(null);
 
   const handleSelect = (tier: Tier) => {
     setSelectedTier(tier.id);
-    setDemoSuccess(
-      `Sandbox Simulation: You have selected the ${tier.name} (${billingCycle === "annual" ? "Annual" : "Monthly"}). In production, this securely redirects to the live payment gateway.`
+    setDemoNotice(
+      `Preview only: ${tier.name} (${billingCycle === "annual" ? "Annual" : "Monthly"}). Live payment processing is not connected in this environment, so no order was placed and no payment method was charged.`
     );
   };
 
   return (
     <div className="subscription-container">
-      {/* Sandbox Notice Banner */}
+      {/* Honest Unconnected Billing Notice */}
       <div className="sandbox-alert-banner" role="status">
         <div className="sandbox-alert-badge">
-          <span className="live-dot live-dot--amber" aria-hidden="true" />
-          <span>DEMONSTRATION &amp; TEST ENVIRONMENT</span>
+          <span>Preview Environment · Payments Not Connected</span>
         </div>
         <p className="sandbox-alert-text">
-          Payment gateway integration (Stripe / LemonSqueezy) is configured in sandbox test mode. No live credit card
-          charges are executed. You can safely explore the complete reader membership workflow.
+          Subscription tiers below represent the planned membership structure. External payment processing (e.g., Stripe) is not connected in this build; no charges are processed and no paid entitlements are activated.
         </p>
       </div>
 
@@ -109,7 +111,7 @@ export function SubscriptionPlans({ user }: Props) {
             className={`cycle-btn ${billingCycle === "monthly" ? "is-active" : ""}`}
             onClick={() => setBillingCycle("monthly")}
           >
-            Monthly Billing
+            Monthly
           </button>
           <button
             type="button"
@@ -118,8 +120,8 @@ export function SubscriptionPlans({ user }: Props) {
             className={`cycle-btn ${billingCycle === "annual" ? "is-active" : ""}`}
             onClick={() => setBillingCycle("annual")}
           >
-            Annual Billing
-            <span className="save-badge">SAVE 20%</span>
+            Annual
+            <span className="save-badge">SAVE {ANNUAL_SAVINGS_PCT}%</span>
           </button>
         </div>
       </div>
@@ -127,8 +129,9 @@ export function SubscriptionPlans({ user }: Props) {
       {/* Tier Cards Grid */}
       <div className="subscription-tier-grid">
         {TIERS.map((tier) => {
-          const price = billingCycle === "annual" ? tier.annualPrice : tier.monthlyPrice;
-          const monthlyEquivalent = billingCycle === "annual" ? Math.round(tier.annualPrice / 12) : tier.monthlyPrice;
+          const annualTotal = tier.annualPrice;
+          const monthlyEquivalent =
+            billingCycle === "annual" ? (tier.annualPrice / 12).toFixed(tier.annualPrice % 12 === 0 ? 0 : 2) : String(tier.monthlyPrice);
 
           return (
             <div
@@ -151,7 +154,7 @@ export function SubscriptionPlans({ user }: Props) {
               </div>
               <div className="tier-card__billing-detail">
                 {billingCycle === "annual" ? (
-                  <span>Billed annually at ${price}/year</span>
+                  <span>Billed annually at ${annualTotal}/year</span>
                 ) : (
                   <span>Billed monthly, cancel anytime</span>
                 )}
@@ -160,7 +163,7 @@ export function SubscriptionPlans({ user }: Props) {
               <hr className="tier-card__divider" />
 
               <div className="tier-card__features">
-                <span className="features-headline">INCLUDED PRIVILEGES</span>
+                <span className="features-headline">Included Privileges</span>
                 <ul className="tier-features-list">
                   {tier.features.map((feature, idx) => (
                     <li key={idx} className="tier-feature-item">
@@ -185,7 +188,7 @@ export function SubscriptionPlans({ user }: Props) {
                     href={`/register?plan=${tier.id}&billing=${billingCycle}`}
                     className={`btn btn--full ${tier.featured ? "btn--gold" : "btn--secondary"}`}
                   >
-                    <span>Create Account &amp; Subscribe</span>
+                    Create Free Reader Account
                   </Link>
                 )}
               </div>
@@ -194,13 +197,11 @@ export function SubscriptionPlans({ user }: Props) {
         })}
       </div>
 
-      {/* Interactive Selection Confirmation Feedback */}
-      {demoSuccess ? (
+      {demoNotice ? (
         <div className="subscription-feedback-modal" role="status" aria-live="polite">
           <div className="feedback-content">
-            <span className="gold-seal" aria-hidden="true">✦</span>
-            <h4>Plan Selected: Ready for Gateway Activation</h4>
-            <p>{demoSuccess}</p>
+            <h4>Tier Preview Recorded Locally</h4>
+            <p>{demoNotice}</p>
             <div className="feedback-actions">
               <Link href="/profile" className="btn btn--secondary btn--sm">
                 View Account Profile
@@ -208,9 +209,9 @@ export function SubscriptionPlans({ user }: Props) {
               <button
                 type="button"
                 className="btn btn--ghost btn--sm"
-                onClick={() => setDemoSuccess(null)}
+                onClick={() => setDemoNotice(null)}
               >
-                Dismiss Notice
+                Dismiss
               </button>
             </div>
           </div>

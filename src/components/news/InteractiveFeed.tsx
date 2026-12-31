@@ -5,23 +5,22 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
 import { ArticleImage } from "./ArticleImage";
 import { ArticleMeta } from "./ArticleMeta";
-import { Icon } from "@/components/ui/Icon";
 import type { ArticleSummary } from "@/types/news";
 
 const DESK_TABS = [
-  { id: "all", label: "All Dispatches" },
-  { id: "world", label: "World Affairs" },
-  { id: "business", label: "Markets & Commerce" },
-  { id: "lifestyle", label: "Culture & Living" },
+  { id: "all", label: "All" },
+  { id: "world", label: "World" },
+  { id: "business", label: "Business" },
   { id: "technology", label: "Technology" },
-  { id: "sports", label: "Sport & Athletics" },
+  { id: "health", label: "Health" },
+  { id: "sports", label: "Sports" },
+  { id: "entertainment", label: "Culture" },
 ];
 
 export function InteractiveFeed({ initialArticles }: { initialArticles: ArticleSummary[] }) {
   const [activeTab, setActiveTab] = useState("all");
   const tabsWrapRef = useRef<HTMLDivElement>(null);
 
-  // Smooth mouse-wheel horizontal scrolling when container is overflowing
   useEffect(() => {
     const el = tabsWrapRef.current;
     if (!el) return;
@@ -37,6 +36,11 @@ export function InteractiveFeed({ initialArticles }: { initialArticles: ArticleS
 
   const filtered = useMemo(() => {
     if (activeTab === "all") return initialArticles;
+    if (activeTab === "entertainment") {
+      return initialArticles.filter(
+        (a) => a.category.slug === "entertainment" || a.category.slug === "lifestyle"
+      );
+    }
     return initialArticles.filter((a) => a.category.slug === activeTab);
   }, [activeTab, initialArticles]);
 
@@ -47,8 +51,7 @@ export function InteractiveFeed({ initialArticles }: { initialArticles: ArticleS
 
   return (
     <div className="interactive-feed">
-      {/* Editorial Filter Tabs */}
-      <div ref={tabsWrapRef} className="desk-tabs-wrap" role="tablist" aria-label="Editorial Desks">
+      <div ref={tabsWrapRef} className="desk-tabs-wrap" role="tablist" aria-label="Filter dispatches by desk">
         <div className="desk-tabs">
           {DESK_TABS.map((tab) => {
             const isCurrent = activeTab === tab.id;
@@ -69,23 +72,21 @@ export function InteractiveFeed({ initialArticles }: { initialArticles: ArticleS
         </div>
       </div>
 
-      {/* Filtered Feed */}
-      <div className="feed feed--luxury" role="tabpanel">
+      <div className="feed feed--editorial" role="tabpanel" aria-live="polite">
         {filtered.length > 0 ? (
           filtered.map((article) => (
             <article key={article.id} className="row-card">
               <Link href={`/news/${article.slug}`} className="row-card__media" tabIndex={-1} aria-hidden="true">
-                <ArticleImage image={article.image} ratio="16 / 10" />
+                <ArticleImage image={article.image} ratio="16 / 10" sizes="(min-width: 640px) 260px, 100vw" />
               </Link>
               <div className="row-card__body">
                 <div className="row-card__top">
                   <Badge tone={article.isBreaking ? "breaking" : "gold"}>
                     {article.category.name}
                   </Badge>
-                  <span className="row-card__listen">
-                    <Icon name="clock" size={13} />
-                    {article.readingMinutes} min read
-                  </span>
+                  {article.isBreaking ? (
+                    <span className="row-card__flag">Priority Dispatch</span>
+                  ) : null}
                 </div>
                 <h3 className="row-card__title">
                   <Link href={`/news/${article.slug}`}>{article.title}</Link>
@@ -97,9 +98,13 @@ export function InteractiveFeed({ initialArticles }: { initialArticles: ArticleS
           ))
         ) : (
           <div className="feed-empty">
-            <p>No dispatches found under this desk currently. Please check All Dispatches.</p>
-            <button type="button" className="btn btn--sm btn--secondary" onClick={() => setActiveTab("all")}>
-              Show All Stories
+            <p>No recent dispatches in this section on the frontpage yet.</p>
+            <button
+              type="button"
+              className="btn btn--sm btn--secondary"
+              onClick={() => setActiveTab("all")}
+            >
+              Show All Dispatches
             </button>
           </div>
         )}

@@ -1,125 +1,126 @@
 "use client";
+
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { Icon } from "@/components/ui/Icon";
-import { PRIMARY_NAV } from "@/config/navigation";
+import { CATEGORY_SHORTCUTS, DISCOVERY_LINKS, PRIMARY_NAV } from "@/config/navigation";
 import { formatRelative } from "@/lib/format";
+import type { MarketDataResponse } from "@/server/market/market-service";
 import type { NotificationItem, SessionUser } from "@/types/news";
 import { useDismiss } from "./useDismiss";
 import { MobileDrawer } from "./MobileDrawer";
 import { MarketTicker } from "./MarketTicker";
+import { useTheme } from "@/components/motion/ThemeProvider";
+import { SearchModal } from "@/components/motion/SearchModal";
+import { GlobalScrollProgress } from "@/components/motion/GlobalScrollProgress";
 
 interface Props {
   brand?: string;
   user: SessionUser | null;
   notifications?: NotificationItem[];
+  editionDate?: string;
+  editionYear?: number;
+  initialMarketData?: MarketDataResponse | null;
 }
 
 function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function SiteHeader({ brand = "E News", user, notifications = [] }: Props) {
+export function SiteHeader({
+  brand = "E News",
+  user,
+  notifications = [],
+  editionDate = "",
+  editionYear,
+  initialMarketData = null,
+}: Props) {
   const pathname = usePathname() ?? "/";
+  const { theme, toggleTheme } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [panel, setPanel] = useState<"none" | "notifications" | "account">("none");
   const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [suggestions, setSuggestions] = useState<{ id: string; title: string; slug: string; category: { name: string } }[]>([]);
-  const [showSuggestions, setShowSuggestions] = useState(false);
-  const searchContainerRef = useRef<HTMLDivElement>(null);
+  const [scrolled, setScrolled] = useState(false);
+  const [panel, setPanel] = useState<"none" | "notifications" | "account" | "desks">("none");
+
   const popRef = useRef<HTMLDivElement>(null);
+  const desksRef = useRef<HTMLDivElement>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
+  const searchTriggerRef = useRef<HTMLButtonElement>(null);
+
   const closePanel = useCallback(() => setPanel("none"), []);
-  useDismiss(popRef, panel !== "none", closePanel);
-  useDismiss(searchContainerRef, showSuggestions, () => setShowSuggestions(false));
+  useDismiss(popRef, panel === "notifications" || panel === "account", closePanel);
+  useDismiss(desksRef, panel === "desks", closePanel);
 
-  // Live search debounced suggestions
+  // Subtle compact scroll state (single passive listener)
   useEffect(() => {
-    if (searchQuery.trim().length < 2) {
-      setSuggestions([]);
-      setShowSuggestions(false);
-      return;
-    }
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/v1/search?q=${encodeURIComponent(searchQuery.trim())}&pageSize=4`);
-        if (res.ok) {
-          const json = await res.json();
-          setSuggestions(json.data || []);
-          setShowSuggestions(true);
-        }
-      } catch {
-        // silent fallback
-      }
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
+    const onScroll = () => setScrolled(window.scrollY > 36);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
-  // Close transient UI on navigation.
+  // Global Cmd+K / Ctrl+K shortcut opens Framer Motion Search Modal
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPanel("none");
+        setMenuOpen(false);
+        setSearchOpen((v) => !v);
+      }
+    };
+    document.addEventListener("keydown", onGlobalKey);
+    return () => document.removeEventListener("keydown", onGlobalKey);
+  }, []);
+
+  // Close transient UI on route navigation
   useEffect(() => {
     setMenuOpen(false);
     setPanel("none");
     setSearchOpen(false);
-    setShowSuggestions(false);
   }, [pathname]);
-
-  // Lock body scroll while the mobile menu is open; Escape closes it and returns focus.
-  useEffect(() => {
-    if (!menuOpen) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setMenuOpen(false);
-        menuBtnRef.current?.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = prev;
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [menuOpen]);
 
   const unread = notifications.filter((n) => !n.read).length;
 
   return (
-    <header className="site-header">
-      <a href="#main" className="skip-link">Skip to content</a>
+    <header className={`site-header ${scrolled ? "is-scrolled" : ""}`}>
+      <a href="#main" className="skip-link">
+        Skip to content
+      </a>
 
-      {/* Top Luxury Masthead Bar */}
+      {/* Top Edition Utility / Honest Market Feed Strip */}
       <div className="top-ticker-bar">
         <div className="container top-ticker-bar__inner">
           <div className="top-ticker-bar__edition">
-            <span className="live-dot" aria-hidden="true" />
+            <span className="edition-rule-dot" aria-hidden="true" />
             <span className="top-ticker-bar__edition-tag">GLOBAL EDITION</span>
-            <span className="top-ticker-bar__divider" aria-hidden="true">|</span>
-            <span className="top-ticker-bar__date">
-              {new Date().toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" })}
-            </span>
+            {editionDate ? (
+              <>
+                <span className="top-ticker-bar__divider" aria-hidden="true">|</span>
+                <span className="top-ticker-bar__date">{editionDate} UTC</span>
+              </>
+            ) : null}
           </div>
 
-          {/* Dynamic Editorial Market Ticker with Delay Notice and Attribution */}
-          <MarketTicker />
+          <MarketTicker initialData={initialMarketData} />
 
           <div className="top-ticker-bar__live">
-            <Link href="/news" className="live-bulletin-link">
-              <span className="pulse-radar" aria-hidden="true" />
-              <span>LIVE WIRE</span>
+            <Link href="/about" className="edition-charter-link">
+              Standards
             </Link>
           </div>
         </div>
       </div>
 
-      {/* Main Luxury Navigation Bar */}
+      {/* Main Glassmorphic Neo-Brutalist Navigation Bar */}
       <div className="container site-header__bar">
         <button
           ref={menuBtnRef}
           type="button"
           className="icon-btn site-header__menu-btn"
-          aria-label={menuOpen ? "Close menu" : "Open menu"}
+          aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
           aria-expanded={menuOpen}
           aria-controls="mobile-nav"
           onClick={() => setMenuOpen((v) => !v)}
@@ -133,7 +134,7 @@ export function SiteHeader({ brand = "E News", user, notifications = [] }: Props
           </span>
           <span className="brand__titles">
             <span className="brand__name">NEWS</span>
-            <span className="brand__tagline">THE INDEPENDENT JOURNAL</span>
+            <span className="brand__tagline">INDEPENDENT MEDIA</span>
           </span>
         </Link>
 
@@ -143,80 +144,118 @@ export function SiteHeader({ brand = "E News", user, notifications = [] }: Props
               const active = isActive(pathname, item.href);
               return (
                 <li key={item.href}>
-                  <Link href={item.href} className="primary-nav__link" aria-current={active ? "page" : undefined}>
+                  <Link
+                    href={item.href}
+                    className="primary-nav__link"
+                    aria-current={active ? "page" : undefined}
+                  >
                     {item.label}
-                    {active ? <span className="primary-nav__indicator" aria-hidden="true" /> : null}
                   </Link>
                 </li>
               );
             })}
+            <li>
+              <div className="popover-anchor" ref={desksRef}>
+                <button
+                  type="button"
+                  className="primary-nav__link primary-nav__trigger"
+                  aria-expanded={panel === "desks"}
+                  aria-haspopup="menu"
+                  aria-controls="desks-mega-menu"
+                  onClick={() => setPanel((p) => (p === "desks" ? "none" : "desks"))}
+                >
+                  <span>Sections</span>
+                  <Icon name="chevronDown" size={14} />
+                </button>
+                <AnimatePresence>
+                  {panel === "desks" ? (
+                    <motion.div
+                      id="desks-mega-menu"
+                      className="mega-menu"
+                      role="region"
+                      aria-label="All sections directory"
+                      initial={{ opacity: 0, y: 8, scale: 0.99 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 6, scale: 0.99 }}
+                      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                    >
+                      <div className="mega-menu__grid">
+                        <div>
+                          <p className="mega-menu__heading">Editorial Desks</p>
+                          <ul className="mega-menu__desks">
+                            {CATEGORY_SHORTCUTS.map((desk) => (
+                              <li key={desk.slug}>
+                                <Link href={`/category/${desk.slug}`} onClick={closePanel}>
+                                  <span className="mega-menu__desk-name">{desk.name}</span>
+                                  <span className="mega-menu__desk-desc">{desk.description}</span>
+                                </Link>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                        <div className="mega-menu__side">
+                          <p className="mega-menu__heading">Journal</p>
+                          <ul className="mega-menu__links">
+                            {DISCOVERY_LINKS.map((l) => (
+                              <li key={l.href}>
+                                <Link href={l.href} onClick={closePanel}>
+                                  {l.label}
+                                </Link>
+                              </li>
+                            ))}
+                            <li>
+                              <Link href="/about" onClick={closePanel}>About &amp; Standards</Link>
+                            </li>
+                            <li>
+                              <Link href="/contact" onClick={closePanel}>Contact Bureaus</Link>
+                            </li>
+                          </ul>
+                        </div>
+                      </div>
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
+              </div>
+            </li>
           </ul>
         </nav>
 
         <div className="site-header__actions" ref={popRef}>
-          {/* Live Search */}
-          <div ref={searchContainerRef} style={{ position: "relative" }}>
-            <form action="/search" method="get" role="search" className={`search ${searchOpen ? "search--open" : ""}`}>
-              <label htmlFor="site-search" className="visually-hidden">Search news</label>
-              <Icon name="search" size={17} className="search__icon" />
-              <input
-                id="site-search"
-                name="q"
-                type="search"
-                placeholder="Search global stories..."
-                maxLength={120}
-                autoComplete="off"
-                minLength={2}
-                required
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onFocus={() => { if (suggestions.length > 0) setShowSuggestions(true); }}
-              />
-              <span className="search__shortcut-hint" aria-hidden="true">⌘K</span>
-            </form>
-            {showSuggestions && suggestions.length > 0 ? (
-              <div className="popover popover--suggestions">
-                <div className="popover__head"><strong>Instant Matches</strong></div>
-                <ul className="popover__list">
-                  {suggestions.map((s) => (
-                    <li key={s.id} style={{ padding: "8px 12px" }}>
-                      <span className="badge badge--gold" style={{ fontSize: "0.6875rem", alignSelf: "flex-start", marginBottom: "4px" }}>
-                        {s.category.name}
-                      </span>
-                      <Link
-                        href={`/news/${s.slug}`}
-                        onClick={() => setShowSuggestions(false)}
-                        style={{ fontSize: "var(--fs-sm)", fontWeight: 600, lineHeight: 1.35 }}
-                      >
-                        {s.title}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-                <Link href={`/search?q=${encodeURIComponent(searchQuery)}`} onClick={() => setShowSuggestions(false)} className="popover__foot">
-                  Explore all results for &ldquo;{searchQuery}&rdquo; →
-                </Link>
-              </div>
-            ) : null}
-          </div>
-
+          {/* Search Modal Trigger (Clean pill on desktop, icon on compact) */}
           <button
+            ref={searchTriggerRef}
             type="button"
-            className="icon-btn search-toggle"
-            aria-label="Search"
-            aria-expanded={searchOpen}
-            onClick={() => setSearchOpen((v) => !v)}
+            className="search-trigger-btn"
+            aria-label="Open search modal (Command+K)"
+            aria-haspopup="dialog"
+            onClick={() => setSearchOpen(true)}
           >
-            <Icon name="search" />
+            <Icon name="search" size={16} />
+            <span className="search-trigger-btn__text">Search</span>
+            <kbd className="search-trigger-btn__kbd" aria-hidden="true">⌘K</kbd>
           </button>
 
-          {/* Quick Bookmarks Shortcut */}
-          <Link href="/bookmarks" className="icon-btn header-bookmarks-btn" aria-label="Saved Bookmarks" title="Saved Bookmarks">
-            <Icon name="bookmark" size={18} />
+          {/* Dark / Light Theme Toggle */}
+          <button
+            type="button"
+            className="icon-btn theme-toggle-btn"
+            aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+            title={theme === "dark" ? "Light theme" : "Dark theme"}
+            onClick={toggleTheme}
+          >
+            <Icon name={theme === "dark" ? "sun" : "moon"} size={17} />
+          </button>
+
+          <Link
+            href="/bookmarks"
+            className="icon-btn header-bookmarks-btn"
+            aria-label="Saved articles"
+            title="Saved articles"
+          >
+            <Icon name="bookmark" size={17} />
           </Link>
 
-          {/* Notifications */}
-          <div className="popover-anchor">
+          <div className="popover-anchor header-notif-anchor">
             <button
               type="button"
               className="icon-btn notifications-btn"
@@ -225,35 +264,48 @@ export function SiteHeader({ brand = "E News", user, notifications = [] }: Props
               aria-haspopup="dialog"
               onClick={() => setPanel(panel === "notifications" ? "none" : "notifications")}
             >
-              <Icon name="bell" />
+              <Icon name="bell" size={17} />
               {unread > 0 ? <span className="notification-badge">{unread}</span> : null}
             </button>
-            {panel === "notifications" ? (
-              <div className="popover popover--notifications" role="dialog" aria-label="Notifications">
-                <div className="popover__head">
-                  <strong>Editorial Dispatches</strong>
-                  <span>{unread > 0 ? `${unread} unread alerts` : "All alerts read"}</span>
-                </div>
-                {user === null ? (
-                  <p className="popover__empty"><Link href="/login">Sign in</Link> to view tailored dispatches.</p>
-                ) : notifications.length === 0 ? (
-                  <p className="popover__empty">You are completely up to date.</p>
-                ) : (
-                  <ul className="popover__list">
-                    {notifications.map((n) => (
-                      <li key={n.id} className={n.read ? "" : "is-unread"}>
-                        <Link href={n.href ?? "/notifications"}>{n.title}</Link>
-                        <time dateTime={n.createdAt}>{formatRelative(n.createdAt)}</time>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <Link href="/notifications" className="popover__foot">View all notifications</Link>
-              </div>
-            ) : null}
+            <AnimatePresence>
+              {panel === "notifications" ? (
+                <motion.div
+                  className="popover popover--notifications"
+                  role="dialog"
+                  aria-label="Notifications"
+                  initial={{ opacity: 0, y: 6, scale: 0.985 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 4, scale: 0.985 }}
+                  transition={{ duration: 0.16 }}
+                >
+                  <div className="popover__head">
+                    <strong>Dispatches &amp; Alerts</strong>
+                    <span>{unread > 0 ? `${unread} unread` : "All caught up"}</span>
+                  </div>
+                  {user === null ? (
+                    <p className="popover__empty">
+                      <Link href="/login">Sign in</Link> to manage editorial alerts and updates.
+                    </p>
+                  ) : notifications.length === 0 ? (
+                    <p className="popover__empty">No new notifications.</p>
+                  ) : (
+                    <ul className="popover__list">
+                      {notifications.map((n) => (
+                        <li key={n.id} className={n.read ? "" : "is-unread"}>
+                          <Link href={n.href ?? "/notifications"}>{n.title}</Link>
+                          <time dateTime={n.createdAt}>{formatRelative(n.createdAt)}</time>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <Link href="/notifications" className="popover__foot">
+                    View all notifications
+                  </Link>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
           </div>
 
-          {/* User Profile or Subscribe CTA */}
           <div className="popover-anchor">
             {user ? (
               <>
@@ -265,39 +317,53 @@ export function SiteHeader({ brand = "E News", user, notifications = [] }: Props
                   aria-haspopup="menu"
                   onClick={() => setPanel(panel === "account" ? "none" : "account")}
                 >
-                  <span className="avatar" aria-hidden="true">{user.name.slice(0, 1).toUpperCase()}</span>
-                  <Icon name="chevronDown" size={15} className="avatar-btn__caret" />
+                  <span className="avatar" aria-hidden="true">
+                    {user.name.slice(0, 1).toUpperCase()}
+                  </span>
+                  <Icon name="chevronDown" size={14} className="avatar-btn__caret" />
                 </button>
-                {panel === "account" ? (
-                  <div className="popover popover--menu" role="menu" aria-label="Account">
-                    <div className="popover__head">
-                      <strong>{user.name}</strong>
-                      <span>{user.email}</span>
-                    </div>
-                    <Link role="menuitem" href="/profile">Profile &amp; Subscription</Link>
-                    <Link role="menuitem" href="/bookmarks">Saved Stories</Link>
-                    <Link role="menuitem" href="/reading-history">Reading History</Link>
-                    <Link role="menuitem" href="/preferences">Editorial Preferences</Link>
-                    {user.roles.some((r) => r === "AUTHOR" || r === "EDITOR" || r === "ADMIN") ? (
-                      <Link role="menuitem" href="/author/dashboard">Author Dashboard</Link>
-                    ) : null}
-                    {user.roles.some((r) => r === "EDITOR" || r === "ADMIN") ? (
-                      <Link role="menuitem" href="/admin/articles?scope=review">Review Queue</Link>
-                    ) : null}
-                    {user.roles.includes("ADMIN") ? (
-                      <Link role="menuitem" href="/admin">Newsroom Governance</Link>
-                    ) : null}
-                    <form action="/api/v1/auth/logout" method="post">
-                      <button role="menuitem" type="submit" className="logout-btn">Sign Out</button>
-                    </form>
-                  </div>
-                ) : null}
+                <AnimatePresence>
+                  {panel === "account" ? (
+                    <motion.div
+                      className="popover popover--menu"
+                      role="menu"
+                      aria-label="Account"
+                      initial={{ opacity: 0, y: 6, scale: 0.985 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 4, scale: 0.985 }}
+                      transition={{ duration: 0.16 }}
+                    >
+                      <div className="popover__head">
+                        <strong>{user.name}</strong>
+                        <span>{user.email}</span>
+                      </div>
+                      <Link role="menuitem" href="/profile">Profile &amp; Security</Link>
+                      <Link role="menuitem" href="/bookmarks">Saved Articles</Link>
+                      <Link role="menuitem" href="/reading-history">Reading History</Link>
+                      <Link role="menuitem" href="/preferences">Reading Preferences</Link>
+                      {user.roles.some((r) => r === "AUTHOR" || r === "EDITOR" || r === "ADMIN") ? (
+                        <Link role="menuitem" href="/author/dashboard">Author Studio</Link>
+                      ) : null}
+                      {user.roles.some((r) => r === "EDITOR" || r === "ADMIN") ? (
+                        <Link role="menuitem" href="/admin/articles?scope=review">Review Queue</Link>
+                      ) : null}
+                      {user.roles.includes("ADMIN") ? (
+                        <Link role="menuitem" href="/admin">Newsroom Console</Link>
+                      ) : null}
+                      <form action="/api/v1/auth/logout" method="post">
+                        <button role="menuitem" type="submit" className="logout-btn">Sign out</button>
+                      </form>
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
               </>
             ) : (
               <div className="auth-actions">
-                <Link href="/login" className="btn btn--ghost btn--sm">Log in</Link>
-                <Link href="/subscribe" className="btn btn--gold btn--sm subscribe-btn">
-                  <span>Subscribe</span>
+                <Link href="/login" className="btn btn--ghost btn--sm header-login-btn">
+                  Log in
+                </Link>
+                <Link href="/subscribe" className="btn btn--lime btn--sm subscribe-btn">
+                  Subscribe
                 </Link>
               </div>
             )}
@@ -305,14 +371,24 @@ export function SiteHeader({ brand = "E News", user, notifications = [] }: Props
         </div>
       </div>
 
-      {/* Luxury Mobile Navigation Drawer (Portaled to document.body for clean fixed viewport rendering) */}
+      <SearchModal
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        returnFocusRef={searchTriggerRef}
+      />
+
       <MobileDrawer
         isOpen={menuOpen}
-        onClose={() => setMenuOpen(false)}
+        onClose={() => {
+          setMenuOpen(false);
+          menuBtnRef.current?.focus();
+        }}
         brand={brand}
         user={user}
         pathname={pathname}
+        year={editionYear}
       />
+      <GlobalScrollProgress />
     </header>
   );
 }

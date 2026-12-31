@@ -4,7 +4,7 @@ import { compactNumber } from "@/lib/format";
 import { Icon } from "@/components/ui/Icon";
 import type { RankedArticle } from "@/types/news";
 
-/** Numbered luxury ranked list for Most Viewed / Trending Now. */
+/** Numbered broadsheet ledger list for Most Read / Velocity Index. */
 export function RankedList({
   items,
   label,
@@ -29,18 +29,18 @@ export function RankedList({
           ) : null}
 
           <div className="ranked__text">
+            <span className="ranked__kicker">{a.category.name}</span>
             <Link href={`/news/${a.slug}`} className="ranked__title">
               {a.title}
             </Link>
-            <div className="ranked__meta">
-              <span className="badge badge--neutral-pill">{a.category.name}</span>
-              {typeof a.views === "number" ? (
-                <span className="ranked__views">
-                  <Icon name="trending" size={13} className="ranked__icon" />
-                  {compactNumber(a.views)} readers
+            {typeof a.views === "number" ? (
+              <span className="ranked__views">
+                <Icon name="trending" size={12} className="ranked__icon" />
+                <span>
+                  {compactNumber(a.views)} {a.views === 1 ? "reader" : "readers"}
                 </span>
-              ) : null}
-            </div>
+              </span>
+            ) : null}
           </div>
         </li>
       ))}

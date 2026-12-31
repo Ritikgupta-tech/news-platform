@@ -145,7 +145,7 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
             </ol>
           ) : (
             <StateMessage kind="empty" title="No views recorded in this period">
-              {noViews ? "View counting starts with the analytics stage, so this stays empty until then." : "Try a longer date range."}
+              {noViews ? "Views appear here once readers open published articles." : "Try a longer date range."}
             </StateMessage>
           )}
         </section>

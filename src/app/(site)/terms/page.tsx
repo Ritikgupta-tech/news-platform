@@ -98,9 +98,9 @@ export default function TermsPage() {
         <section className="legal-section">
           <h2>5. Financial Market Data Disclaimer</h2>
           <p>
-            Market indices, commodity benchmarks, and currency tickers displayed on our platform are provided by Refinitiv and
-            consolidated financial data feeds for general informational purposes only. Unless otherwise stated, market data is
-            subject to an exchange-mandated 15-minute delay.
+            When an external licensed market data provider is configured, market indices, commodity benchmarks,
+            and currency tickers are displayed with explicit source attribution and update timestamps for general
+            informational purposes only. When no external feed is connected, live market figures are intentionally hidden.
           </p>
           <p>
             Neither <em>The Independent Journal</em> nor its data providers provide financial, investment, legal, or tax advice.
